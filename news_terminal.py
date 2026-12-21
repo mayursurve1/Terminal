@@ -411,6 +411,7 @@ def poll_loop(src, market, delay):
             fn(src, market)
         except Exception as ex:
             _set_status(src["name"], False, str(ex)[:120])
+            print(f"[poll] {src['name']} failed: {ex}", flush=True)
         time.sleep(max(1, src["every"] - (time.time() - t0)))
 
 
@@ -422,6 +423,7 @@ def start_pollers():
         for src in cfg["sources"]:
             threading.Thread(target=poll_loop, args=(src, code, n * 0.4), daemon=True).start()
             n += 1
+    print(f"[poll] started {n} pollers", flush=True)
 
 
 # -------------------------------------------------------------------- web
@@ -443,6 +445,12 @@ def api_items():
     with COND:
         items = sorted(ITEMS.values(), key=lambda i: i["ts"], reverse=True)[:400]
         return jsonify({"items": items, "status": dict(STATUS), "seq": SEQ[0]})
+
+
+@app.route("/debug")
+def debug():
+    return jsonify({"items": len(ITEMS), "threads": threading.active_count(),
+                    "pollers_started": _started, "status": dict(STATUS)})
 
 
 @app.route("/stream")
