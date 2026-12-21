@@ -9,6 +9,7 @@ Streams:  stocks (exchange filings + market news) and GEO (world events that can
 
 Open http://localhost:5001   -- This tool only ALERTS. It never places trades.
 """
+import os
 import re
 import json
 import time
@@ -456,7 +457,8 @@ def api_items():
 @app.route("/debug")
 def debug():
     return jsonify({"items": len(ITEMS), "threads": threading.active_count(),
-                    "pollers_started": _started, "status": dict(STATUS)})
+                    "pollers_started": _started_pid == os.getpid(), "pid": os.getpid(),
+                    "status": dict(STATUS)})
 
 
 @app.route("/stream")
@@ -643,21 +645,30 @@ def index():
     return Response(PAGE, mimetype="text/html")
 
 
-_started = False
+_started_pid = None
+_boot_lock = threading.Lock()
 
 
 def boot_once():
-    """Start the pollers exactly once (works locally and under gunicorn)."""
-    global _started
-    if not _started:
-        _started = True
-        start_pollers()
+    """Start the pollers once PER PROCESS. Threads do not survive gunicorn's fork,
+    so this is called from the first request inside the worker (and from __main__)."""
+    global _started_pid
+    pid = os.getpid()
+    if _started_pid == pid:
+        return
+    with _boot_lock:
+        if _started_pid != pid:
+            _started_pid = pid
+            start_pollers()
 
 
-boot_once()
+@app.before_request
+def _lazy_start():
+    boot_once()
+
 
 if __name__ == "__main__":
-    import os
+    boot_once()
     port = int(os.environ.get("PORT", 5001))
     host = os.environ.get("HOST", "127.0.0.1")
     print(f"{APP_NAME} running at http://localhost:{port}")
