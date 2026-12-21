@@ -90,19 +90,19 @@ MARKETS = {
              "url": "https://www.aljazeera.com/xml/rss/all.xml"},
             {"name": "ET Economy", "type": "rss", "kind": "geo", "every": 60,
              "url": "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms"},
-            {"name": "GN Oil & OPEC", "type": "rss", "kind": "geo", "every": 90, "strip_pub": True,
+            {"name": "GN Oil & OPEC", "type": "rss", "kind": "geo", "every": 300, "strip_pub": True,
              "url": gnews("crude oil OR Brent OR OPEC when:1d")},
-            {"name": "GN Middle East", "type": "rss", "kind": "geo", "every": 90, "strip_pub": True,
+            {"name": "GN Middle East", "type": "rss", "kind": "geo", "every": 300, "strip_pub": True,
              "url": gnews("Israel OR Iran OR Gaza OR Houthi OR Hormuz when:1d")},
-            {"name": "GN Russia-Ukraine", "type": "rss", "kind": "geo", "every": 90, "strip_pub": True,
+            {"name": "GN Russia-Ukraine", "type": "rss", "kind": "geo", "every": 300, "strip_pub": True,
              "url": gnews("Russia Ukraine OR sanctions OR NATO when:1d")},
-            {"name": "GN India Border", "type": "rss", "kind": "geo", "every": 90, "strip_pub": True,
+            {"name": "GN India Border", "type": "rss", "kind": "geo", "every": 300, "strip_pub": True,
              "url": gnews("India China OR Pakistan border OR LAC OR LoC when:2d")},
-            {"name": "GN Tariffs", "type": "rss", "kind": "geo", "every": 90, "strip_pub": True,
+            {"name": "GN Tariffs", "type": "rss", "kind": "geo", "every": 300, "strip_pub": True,
              "url": gnews("tariff OR trade deal India US OR China when:2d")},
-            {"name": "GN Fed & RBI", "type": "rss", "kind": "geo", "every": 90, "strip_pub": True,
+            {"name": "GN Fed & RBI", "type": "rss", "kind": "geo", "every": 300, "strip_pub": True,
              "url": gnews("Federal Reserve OR RBI rate decision when:2d")},
-            {"name": "GN Rupee & FII", "type": "rss", "kind": "geo", "every": 90, "strip_pub": True,
+            {"name": "GN Rupee & FII", "type": "rss", "kind": "geo", "every": 300, "strip_pub": True,
              "url": gnews("rupee OR FII OR dollar index when:1d")},
         ],
     },
@@ -405,14 +405,20 @@ FETCHERS = {"bse": fetch_bse, "rss": fetch_rss}
 def poll_loop(src, market, delay):
     time.sleep(delay)                                       # stagger start-up
     fn = FETCHERS[src["type"]]
+    fails = 0
     while True:
         t0 = time.time()
         try:
             fn(src, market)
+            fails = 0
         except Exception as ex:
+            fails += 1
             _set_status(src["name"], False, str(ex)[:120])
-            print(f"[poll] {src['name']} failed: {ex}", flush=True)
-        time.sleep(max(1, src["every"] - (time.time() - t0)))
+            print(f"[poll] {src['name']} failed ({fails}x): {str(ex)[:100]}", flush=True)
+        wait = src["every"]
+        if fails:                                           # back off: 2x, 4x, 8x ... capped at 15 min
+            wait = min(900, src["every"] * (2 ** min(fails, 6)))
+        time.sleep(max(1, wait - (time.time() - t0)))
 
 
 def start_pollers():
